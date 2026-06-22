@@ -1,0 +1,38 @@
+# HFT System v2.0 Dependencies
+
+# Core Data & Performance
+numpy==1.26.4
+pandas==2.2.1
+pyarrow==15.0.2
+duckdb==0.10.1
+
+# C++ Bindings
+nanobind==1.9.2
+
+# Machine Learning & RL
+torch==2.2.1
+torchvision==0.17.1
+lightgbm==4.3.0
+scikit-learn==1.4.1.post1
+gymnasium==0.29.1
+stable-baselines3==2.2.1
+transformers==4.38.2
+
+# Quantitative Research
+statsmodels==0.14.1
+scipy==1.12.0
+
+# Infrastructure & Observability
+pydantic==2.6.3
+pydantic-settings==2.2.1
+prometheus-client==0.20.0
+structlog==24.1.0
+pyyaml==6.0.1
+requests==2.31.0
+
+# Testing & Dev
+pytest==8.1.1
+pytest-asyncio==0.23.5
+black==24.2.0
+flake8==7.0.0
+mypy==1.9.0
