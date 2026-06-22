@@ -1,117 +1,159 @@
-# HFT Trading System
-This repo contains a high-frequency trading system designed for cryptocurrency market making. It features a hybrid Python and C++ architecture, combining Python's ease of use for strategy and analytics with C++'s performance for latency-sensitive operations. The system consumes live order book data, executes a market-making strategy with adaptive parameters, and provides real-time performance monitoring through a web-based dashboard.
+# HFT Trading System v2.0
 
-## Key Features
+> **A production-grade, ultra-low-latency High-Frequency Trading (HFT) infrastructure engineered for cryptocurrency market making and statistical arbitrage.**
 
-*   **Hybrid Architecture**: A C++ core for low-latency order book management and execution simulation, integrated with a Python environment for strategy, risk, and analytics.
-*   **Live Market Data**: Connects to the Binance WebSocket API to stream real-time L2 `bookTicker` data for live paper trading.
-*   **Market-Making Strategy**: Implements a market-making strategy with adaptive spreads based on market volatility and inventory skew to manage position risk.
-*   **Real-time Risk Management**: Enforces risk controls including maximum position limits and a max loss kill-switch to protect capital.
-*   **Performance Analytics**: Tracks and calculates key metrics such as PnL, Sharpe ratio, max drawdown, and nanosecond-level execution latency.
-*   **Observability**: Features a real-time web dashboard built with Streamlit, which visualizes the PnL curve, latency distribution, and other critical metrics.
+HFT System v2.0 is a complete, ground-up rebuild of our proprietary trading architecture. It implements a hybrid **C++20 / Python 3.11** topology—leveraging C++ for deterministic, microsecond-latency execution paths and lock-free memory management, while utilizing Python for advanced machine learning orchestration, quantitative research, and rapid strategy iteration.
 
-## System Architecture
+---
 
-The system is designed with a clear separation between the high-level trading logic and the performance-critical core.
+## 🏛️ Core Architecture & Topology
 
-1.  **C++ Core (`cpp_core`)**:
-    *   Handles the management of the order book (`OrderBook`), processing bid and ask updates efficiently.
-    *   Includes a simulated `ExecutionEngine` to measure the latency of trade execution logic in nanoseconds.
-    *   Exposed to Python using `pybind11` for seamless integration.
+The system is strictly partitioned into a **Fast Path** (latency-sensitive) and a **Slow Path** (analytics and ML inference), bridged via zero-copy inter-process communication (IPC).
 
-2.  **Python Engine (`python/`)**:
-    *   **`main.py`**: The central orchestrator. It initializes all components and processes incoming market data ticks.
-    *   **`market_data.py`**: Manages the WebSocket connection to the Binance exchange for live data feeds.
-    *   **`strategy.py`**: Contains the `MarketMaker` class, which calculates bid/ask quotes based on mid-price, volatility, and current inventory.
-    *   **`risk.py`**: The `RiskManager` class monitors the trading position and Profit and Loss (PnL), enforcing predefined risk limits.
-    *   **`analytics.py`**: Collects and computes performance statistics over time.
-    *   **`backtest.py`**: A simple backtester that reads historical tick data from a CSV file to test the strategy.
+```mermaid
+graph TD
+    subgraph Fast Path - C++20 Core
+        GW[Exchange Gateways WS/FIX] -->|Zero-Copy| RB[SPSC Ring Buffer]
+        RB --> OB[L2/L3 Orderbook]
+        OB --> ME[Matching Engine]
+        ME -->|O 1| OM[Order Manager]
+    end
 
-3.  **Real-Time Dashboard (`web_dashboard.py`)**:
-    *   The Python trading engine writes its state (PnL, position, latency, etc.) to a `shared_state.json` file.
-    *   A separate Streamlit application reads this file in a loop and dynamically updates charts and metrics, providing a live view of the system's performance.
+    subgraph Slow Path - Python 3.11+
+        PY_ENG[Python Orchestrator]
+        ML[ML/RL Inference]
+        RISK[Risk Engine]
+        STRAT[Strategies]
+        
+        PY_ENG --> STRAT
+        STRAT --> ML
+        STRAT --> RISK
+    end
 
-## Technology Stack
+    OB == nanobind ==> PY_ENG
+    PY_ENG == nanobind ==> OM
 
-*   **Core**: C++17, Python 3
-*   **Interoperability**: Pybind11
-*   **Build System**: CMake
-*   **Python Libraries**: NumPy, Streamlit, websocket-client
-*   **State Management**: A JSON file (`shared_state.json`) is used for inter-process communication between the trading engine and the dashboard.
+    subgraph Observability Stack
+        PROM[Prometheus]
+        GRAF[Grafana]
+        LOKI[Loki Log Aggregation]
+    end
 
-## Installation
+    PY_ENG -. Metrics .-> PROM
+    PY_ENG -. Logs .-> LOKI
+    PROM -.-> GRAF
+    LOKI -.-> GRAF
+```
+
+### ⏱️ Latency Budgets
+- **Tick-to-Signal**: `< 10µs` (99th percentile)
+- **Signal-to-Order**: `< 50µs` (99th percentile)
+- **Garbage Collection (Python)**: Circumvented in the hot-path via pre-allocated contiguous memory pools.
+
+---
+
+## ⚙️ Technical Specifications by Subsystem
+
+### 1. Ultra-Low-Latency C++ Core (`cpp_core/`)
+The foundational execution and data ingestion layer is written purely in C++20.
+- **Zero-Copy IPC**: Utilizes Lock-Free Single-Producer Single-Consumer (SPSC) Ring Buffers to transport market data from WebSocket/FIX gateways to the strategy engines without mutex contention.
+- **Cache-Line Alignment**: Critical shared memory structures are padded (`alignas(64)`) to prevent false sharing and L1/L2 cache misses.
+- **Deterministic Orderbook**: Implements a highly optimized L2/L3 Limit Order Book with `O(1)` Best Bid/Offer (BBO) lookups and incremental differential updates.
+- **Python Bindings**: Integrated with the Python orchestrator via `nanobind`, yielding 3x-5x less call overhead and smaller binary sizes compared to legacy `pybind11`.
+
+### 2. Machine Learning & AI Layer (`python/ml/`)
+A state-of-the-art predictive layer providing live alphas and execution optimization.
+- **L2LOB Predictor (Deep Learning)**: A custom CNN + Transformer architecture (inspired by DeepLOB) that extracts spatial features across order book levels and temporal relationships to forecast short-term directional price movements.
+- **Spread Optimizer (Gradient Boosting)**: A `LightGBM` regression model optimized with time-series cross-validation. It dynamically predicts the statistically optimal quoting spread (in bps) given real-time volatility, inventory skew, and book imbalance.
+- **Reinforcement Learning Agent**: A Proximal Policy Optimization (PPO) market maker built on `gymnasium` and `stable-baselines3`. The agent explores the optimal boundary between spread capture and inventory risk penalties.
+- **Financial NLP (FinBERT)**: Batched inference pipelines evaluating raw news/tweet streams for sentiment, cached and threshold-filtered to generate hard trading signals.
+- **Model Registry**: Handles versioning, metric tracking, automatic staging-to-production promotion, and PyTorch-to-ONNX exportation for eventual C++ TensorRT inference.
+
+### 3. Quantitative Research Lab (`python/research/`)
+Vectorized offline research modules designed for parity with online execution.
+- **Microstructure**: Order Flow Imbalance (OFI), Volume-Synchronized Probability of Informed Trading (VPIN), Queue Position tracking, and Lee-Ready tick-rule trade classification.
+- **Correlation Engine**: Rolling Pearson/Rank correlations, dynamic Beta calculation, Lead-Lag detection via cross-correlation, Granger Causality testing, and rolling PCA factor decomposition.
+- **Signal Lab**: Calculates cross-sectional Information Coefficients (IC/IR), signal decay half-lives, and walk-forward turnover-adjusted Sharpe ratios.
+- **Stat Arb Scanner**: Executes Engle-Granger cointegration testing, models mean-reversion half-lives using Ornstein-Uhlenbeck processes, and manages cross-asset spread z-scores.
+
+### 4. Risk Engine (`python/risk/`)
+A fail-closed, multi-tiered risk management system.
+- **Pre-Trade Risk**: `O(1)` complexity checks run on the critical path, evaluating message rate limits, max notional exposure, and inventory boundaries before any packet hits the wire.
+- **Post-Trade Risk**: Continuously marks-to-market (MTM) all open positions to calculate precise Unrealized/Realized PnL and average entry prices.
+- **Value at Risk (VaR)**: Performs end-of-day Historical VaR, Conditional VaR (Expected Shortfall), Parametric VaR, and Monte Carlo-simulated Geometric Brownian Motion stress tests.
+- **Kill Switches**: Automated, structured-logging (`structlog`) triggers that sever exchange connections and execute gradual de-risking if maximum absolute drawdowns or stale data thresholds are breached.
+
+### 5. Observability & Data (`infra/`)
+We adhere strictly to "If it's not monitored, it doesn't exist."
+- **Metrics**: End-to-end `prometheus-client` instrumentation tracking system latency histograms, PnL counters, and order rates.
+- **Dashboards**: Fully provisioned Grafana dashboards connecting Prometheus and Loki sources.
+- **Storage**: Real-time tick data is buffered and asynchronously flushed to a `DuckDB` engine backing a partitioned `Parquet` feature store (via `pyarrow`), ensuring historical backtests match live data exactly.
+
+---
+
+## 🚀 Installation & Setup
 
 ### Prerequisites
+- **OS**: Linux (Ubuntu 22.04+ recommended)
+- **Compiler**: GCC 10+ or Clang 11+ (C++20 support required)
+- **Build Tools**: CMake (3.20+), Ninja Build
+- **Runtime**: Python 3.11+, Docker, Docker Compose
 
-*   A C++17 compliant compiler (e.g., GCC, Clang)
-*   CMake (version 3.15 or higher)
-*   Python 3.8+ and Pip
+### Automated Deployment
 
-### Setup
+```bash
+# 1. Clone the repository
+git clone https://github.com/ARPIT-NAYAK-LEGEND/HFT-Trading-System.git
+cd HFT-Trading-System
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/ARPIT-NAYAK-LEGEND/HFT-Trading-System.git
-    cd HFT-Trading-System
-    ```
+# 2. Run the automated setup script
+# This configures the venv, installs Python dependencies, and builds the C++ Core via CMake
+chmod +x scripts/setup.sh
+./scripts/setup.sh
+```
 
-2.  **Install Python dependencies:**
-    ```bash
-    pip install -r requirements.txt
-    pip install numpy streamlit websocket-client pybind11
-    ```
+---
 
-3.  **Build the C++ core module:**
-    ```bash
-    # Create and navigate to the build directory
-    mkdir build
-    cd build
+## 💻 Execution & Usage
 
-    # Configure the build with CMake
-    cmake ..
+### 1. Bootstrapping Observability
+To visualize live trading metrics, spin up the Dockerized infrastructure (Prometheus, Grafana, Loki, Promtail):
+```bash
+docker-compose up -d
+```
+*Access the system dashboard at `http://localhost:3000`.*
 
-    # Compile the C++ module
-    make
+### 2. Live Paper Trading
+Configure your strategy parameters in `infra/configs/config.yaml` and execute the live orchestration engine:
+```bash
+make run
+```
 
-    # Copy the compiled module to the python directory
-    # (The name may vary based on OS, e.g., cppcore.cpython-310-x86_64-linux-gnu.so)
-    cp cppcore.*.so ../python/
-    ```
+### 3. High-Fidelity Backtesting
+Execute the deterministic historical backtest engine. You can pass the strategy name and replay speed (`0.0` = max speed):
+```bash
+./scripts/run_backtest.sh adaptive_market_maker 0.0
+```
 
-## Usage
+### 4. Continuous ML Training Pipeline
+Trigger the batched training loop to update LightGBM and PyTorch model weights based on recent Parquet data partitions:
+```bash
+./scripts/train_models.sh
+```
 
-The system can be run in two modes: live paper trading or backtesting. The mode is controlled by the `MODE` variable in `python/main.py`.
+---
 
-### 1. Live Trading Mode
+## 🧪 Testing Protocol
 
-In this mode, the system connects to the Binance WebSocket and performs paper trading on the `BTCUSDT` pair.
+The system maintains distinct test suites for the core and the analytics layer to ensure deterministic safety.
 
-1.  **Start the Trading Engine:**
-    *   Ensure `MODE = "LIVE"` in `python/main.py`.
-    *   Navigate to the `python` directory and run the main script.
-    ```bash
-    cd python
-    python main.py
-    ```
-    You will see live trading logs printed to the console.
+```bash
+# Run the complete suite (C++ GTest + Python Pytest)
+make test
 
-2.  **Launch the Dashboard:**
-    *   In a **new terminal window**, run the Streamlit dashboard application from the root directory.
-    ```bash
-    streamlit run web_dashboard.py
-    ```
-    Open your web browser to the local URL provided by Streamlit to view the live performance dashboard.
+# Run specifically the C++ memory/latency checks
+make test-cpp
 
-### 2. Backtest Mode
-
-In this mode, the system runs the strategy on the sample data provided in `data/sample_ticks.csv`.
-
-1.  **Configure for Backtesting:**
-    *   Open `python/main.py` and change the mode variable: `MODE = "BACKTEST"`.
-
-2.  **Run the Backtest:**
-    ```bash
-    cd python
-    python main.py
-    ```
-    The backtest will run to completion, and then it will print the final Sharpe Ratio and Max Drawdown, followed by displaying performance charts using Matplotlib.
+# Run specifically the Python logic/strategy tests
+make test-python
+```
