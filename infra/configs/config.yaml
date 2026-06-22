@@ -1,0 +1,55 @@
+system:
+  mode: LIVE
+  log_level: INFO
+
+exchange:
+  name: binance
+  symbols: [BTCUSDT, ETHUSDT]
+  ws_url: wss://stream.binance.com:9443/ws
+
+cpp_core:
+  ring_buffer_size: 1048576
+  shm_region: /hft_market_data
+  pin_threads: true
+  cpu_cores: [2, 3, 4]
+
+strategy:
+  name: adaptive_market_maker
+  params:
+    base_spread_bps: 5
+    inventory_limit: 0.5
+    skew_factor: 0.1
+    volatility_window: 100
+    quote_size: 0.01
+
+risk:
+  max_position: 1.0
+  max_notional: 50000
+  max_drawdown: 100
+  daily_loss_limit: 50
+  order_rate_limit: 100
+  stale_data_timeout_ms: 1000
+
+ml:
+  enabled: true
+  models:
+    l2lob_predictor:
+      enabled: true
+      model_path: models/l2lob_v1.onnx
+      threshold: 0.55
+    spread_optimizer:
+      enabled: true
+      model_path: models/spread_v1.onnx
+    rl_agent:
+      enabled: false
+      model_path: models/ppo_v1.zip
+
+data:
+  tick_store_path: data/ticks/
+  feature_store_path: data/features/
+  trade_log_path: data/trades.db
+
+observability:
+  metrics_port: 9090
+  log_path: logs/
+  prometheus_retention: 15d

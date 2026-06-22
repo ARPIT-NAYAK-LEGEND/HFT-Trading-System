@@ -1,0 +1,124 @@
+version: '3.9'
+
+# ─── Networks ─────────────────────────────────────────────────────────────────
+networks:
+  hft_net:
+    driver: bridge
+
+# ─── Volumes ──────────────────────────────────────────────────────────────────
+volumes:
+  prometheus_data: {}
+  grafana_data: {}
+  loki_data: {}
+
+services:
+
+  # ─── HFT Python Engine ─────────────────────────────────────────────────────
+  hft_engine:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.python
+    container_name: hft_engine
+    restart: unless-stopped
+    command: >
+      python -m python.engine.main
+      --config /app/infra/configs/config.yaml
+      --mode BACKTEST
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONPATH=/app
+      - HFT_ENV=docker
+    ports:
+      - "9090:9090"   # Prometheus metrics
+    networks:
+      - hft_net
+    depends_on:
+      - prometheus
+    labels:
+      - "logging=promtail"
+
+  # ─── Prometheus ────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.50.1
+    container_name: hft_prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--web.enable-lifecycle'
+    volumes:
+      - ./infra/prometheus:/etc/prometheus
+      - prometheus_data:/prometheus
+    ports:
+      - "9091:9090"   # External: 9091 (9090 used by engine)
+    networks:
+      - hft_net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # ─── Grafana ───────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.3.1
+    container_name: hft_grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=hft_admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_DOMAIN=localhost
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards
+    ports:
+      - "3000:3000"
+    networks:
+      - hft_net
+    depends_on:
+      - prometheus
+      - loki
+
+  # ─── Loki (Log Aggregation) ────────────────────────────────────────────────
+  loki:
+    image: grafana/loki:2.9.4
+    container_name: hft_loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - loki_data:/loki
+      - ./infra/loki:/etc/loki
+    ports:
+      - "3100:3100"
+    networks:
+      - hft_net
+
+  # ─── Promtail (Log Shipper) ────────────────────────────────────────────────
+  promtail:
+    image: grafana/promtail:2.9.4
+    container_name: hft_promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - ./infra/promtail:/etc/promtail
+      - ./logs:/var/log/hft
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    networks:
+      - hft_net
+    depends_on:
+      - loki
+
+  # ─── AlertManager ─────────────────────────────────────────────────────────
+  alertmanager:
+    image: prom/alertmanager:v0.26.0
+    container_name: hft_alertmanager
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+    volumes:
+      - ./infra/alertmanager:/etc/alertmanager
+    ports:
+      - "9093:9093"
+    networks:
+      - hft_net

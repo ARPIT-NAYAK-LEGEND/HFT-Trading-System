@@ -1,0 +1,23 @@
+groups:
+  - name: hft_recording
+    interval: 5s
+    rules:
+      # P99 latency (ns)
+      - record: hft:tick_to_trade_p99:5m
+        expr: histogram_quantile(0.99, rate(hft_tick_to_trade_ns_bucket[5m]))
+
+      # P50 latency
+      - record: hft:tick_to_trade_p50:5m
+        expr: histogram_quantile(0.50, rate(hft_tick_to_trade_ns_bucket[5m]))
+
+      # Orders per second
+      - record: hft:orders_per_second:1m
+        expr: rate(hft_orders_placed_total[1m])
+
+      # Fill rate
+      - record: hft:fill_rate:1m
+        expr: rate(hft_orders_filled_total[1m]) / (rate(hft_orders_placed_total[1m]) + 0.001)
+
+      # Total ticks/sec
+      - record: hft:ticks_per_second:1m
+        expr: rate(hft_market_ticks_total[1m])

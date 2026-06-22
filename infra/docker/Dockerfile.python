@@ -1,0 +1,27 @@
+FROM python:3.11-slim AS base
+
+# System deps
+RUN apt-get update && apt-get install -y \
+    gcc g++ \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install Python deps (cached layer)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy source
+COPY python/ python/
+COPY infra/configs/ infra/configs/
+
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 9090
+
+LABEL org.opencontainers.image.title="HFT Python Engine"
+LABEL org.opencontainers.image.version="2.0.0"
+
+CMD ["python", "-m", "python.engine.main", "--config", "infra/configs/config.yaml"]

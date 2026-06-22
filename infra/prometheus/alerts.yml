@@ -1,0 +1,57 @@
+groups:
+  - name: hft_alerts
+    interval: 5s
+    rules:
+
+      # ─── Latency ─────────────────────────────────────────────────
+      - alert: HighTickToTradeLatency
+        expr: histogram_quantile(0.99, rate(hft_tick_to_trade_ns_bucket[1m])) > 1000000
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "P99 tick-to-trade latency exceeded 1ms"
+          description: "P99 latency is {{ $value }}ns"
+
+      - alert: CriticalLatency
+        expr: histogram_quantile(0.99, rate(hft_tick_to_trade_ns_bucket[1m])) > 10000000
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "P99 latency > 10ms — possible system overload"
+
+      # ─── PnL / Risk ───────────────────────────────────────────────
+      - alert: DailyLossLimitApproaching
+        expr: hft_pnl_realized < -40
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Daily PnL approaching loss limit: {{ $value }}"
+
+      - alert: KillSwitchTriggered
+        expr: hft_pnl_realized < -50
+        for: 0s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Kill switch threshold breached: PnL = {{ $value }}"
+
+      # ─── Connectivity ────────────────────────────────────────────
+      - alert: NoMarketDataReceived
+        expr: rate(hft_market_ticks_total[30s]) == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "No market ticks received for 30s — possible disconnection"
+
+      # ─── Position ────────────────────────────────────────────────
+      - alert: PositionLimitExceeded
+        expr: abs(hft_position_current) > 0.9
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Position at 90% of limit for {{ $labels.symbol }}"

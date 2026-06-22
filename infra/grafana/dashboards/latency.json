@@ -1,0 +1,186 @@
+{
+  "annotations": { "list": [] },
+  "description": "HFT System — Latency Deep Dive",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "title": "Tick-to-Signal Latency (P50 / P99 / P999)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "custom": { "lineWidth": 2, "fillOpacity": 10 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "P999" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "P99" }, "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "P50" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] }
+        ]
+      },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, rate(hft_tick_to_signal_ns_bucket[1m]))", "legendFormat": "P50" },
+        { "expr": "histogram_quantile(0.99, rate(hft_tick_to_signal_ns_bucket[1m]))", "legendFormat": "P99" },
+        { "expr": "histogram_quantile(0.999, rate(hft_tick_to_signal_ns_bucket[1m]))", "legendFormat": "P999" }
+      ]
+    },
+    {
+      "title": "Tick-to-Trade Latency (P50 / P99 / P999)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "custom": { "lineWidth": 2, "fillOpacity": 10 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "P999" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "P99" }, "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "P50" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] }
+        ]
+      },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, rate(hft_tick_to_trade_ns_bucket[1m]))", "legendFormat": "P50" },
+        { "expr": "histogram_quantile(0.99, rate(hft_tick_to_trade_ns_bucket[1m]))", "legendFormat": "P99" },
+        { "expr": "histogram_quantile(0.999, rate(hft_tick_to_trade_ns_bucket[1m]))", "legendFormat": "P999" }
+      ]
+    },
+    {
+      "title": "Order Book Update Latency",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "ns", "custom": { "lineWidth": 2, "fillOpacity": 15, "gradientMode": "scheme" } }
+      },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, rate(hft_orderbook_update_ns_bucket[1m]))", "legendFormat": "P50" },
+        { "expr": "histogram_quantile(0.99, rate(hft_orderbook_update_ns_bucket[1m]))", "legendFormat": "P99" }
+      ]
+    },
+    {
+      "title": "Matching Engine Latency",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "ns", "custom": { "lineWidth": 2, "fillOpacity": 15, "gradientMode": "scheme" } }
+      },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, rate(hft_match_latency_ns_bucket[1m]))", "legendFormat": "P50" },
+        { "expr": "histogram_quantile(0.99, rate(hft_match_latency_ns_bucket[1m]))", "legendFormat": "P99" }
+      ]
+    },
+    {
+      "title": "Latency Heatmap — Tick-to-Trade",
+      "type": "heatmap",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "options": {
+        "color": { "scheme": "Spectral" },
+        "yAxis": { "unit": "ns" }
+      },
+      "targets": [
+        { "expr": "rate(hft_tick_to_trade_ns_bucket[1m])", "format": "heatmap", "legendFormat": "{{le}}" }
+      ]
+    },
+    {
+      "title": "Current P99 Latency",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 5000 },
+              { "color": "red", "value": 50000 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        { "expr": "hft:tick_to_trade_p99:5m", "legendFormat": "P99" }
+      ]
+    },
+    {
+      "title": "Current P50 Latency",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 2000 },
+              { "color": "red", "value": 10000 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        { "expr": "hft:tick_to_trade_p50:5m", "legendFormat": "P50" }
+      ]
+    },
+    {
+      "title": "WebSocket Latency",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "custom": { "lineWidth": 1, "fillOpacity": 10 } }
+      },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, rate(hft_ws_latency_ms_bucket[1m]))", "legendFormat": "WS P50" },
+        { "expr": "histogram_quantile(0.99, rate(hft_ws_latency_ms_bucket[1m]))", "legendFormat": "WS P99" }
+      ]
+    },
+    {
+      "title": "GC Pause Duration",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "s", "custom": { "lineWidth": 2, "fillOpacity": 10 } }
+      },
+      "targets": [
+        { "expr": "rate(python_gc_collections_total[1m])", "legendFormat": "GC Rate (gen {{generation}})" }
+      ]
+    },
+    {
+      "title": "Event Loop Lag",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "custom": { "lineWidth": 2, "fillOpacity": 15 } }
+      },
+      "targets": [
+        { "expr": "hft_event_loop_lag_ms", "legendFormat": "Loop Lag" }
+      ]
+    }
+  ],
+  "refresh": "1s",
+  "schemaVersion": 39,
+  "tags": ["hft", "latency", "performance"],
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "HFT — Latency Deep Dive",
+  "uid": "hft-latency",
+  "version": 1
+}
